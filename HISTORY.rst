@@ -1,7 +1,7 @@
 History
 =======
 
-1.3.0 (2026-12-01)
+1.3.1 (2026-12-01)
 -------------------
 * Added `interp` to `AccSignal.gen_response_spectrum` and `generate_response_spectrum`: 'linear' (default, unchanged)
   or 'sinc'. 'sinc' interpolates the motion with band-limited (FFT) interpolation to at least 32 steps per period
@@ -10,6 +10,7 @@ History
 * Added `eqsig.sdof.pseudo_response_spectra_sinc` and `eqsig.fns.time_step.sinc_interp_array`
 * Added `eqsig.sdof.peak_displacements`, the Nigam and Jennings solution as a digital filter (`scipy.signal.lfilter`),
   fast and low memory when only the peaks are needed
+* Upgraded the CircleCI config to version 2.1 (version 2 is end of life); 1.3.0 was tagged but never published
 
 1.2.11 (2024-03-28)
 -------------------
