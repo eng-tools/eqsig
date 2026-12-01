@@ -459,7 +459,7 @@ class AccSignal(Signal):
         self._cached_disp_and_velo = False
         self.reset_all_motion_stats()
 
-    def gen_response_spectrum(self, response_times=None, xi=-1, min_dt_ratio=4):
+    def gen_response_spectrum(self, response_times=None, xi=-1, min_dt_ratio=4, interp='linear'):
         """
         Generate the response spectrum for the response_times for a given
         damping (xi).
@@ -473,12 +473,27 @@ class AccSignal(Signal):
         min_dt_ratio: float
             Smallest ratio between response period and integration time step,
             acceleration time series will be interpolated to reach appropriate integration time step if
-            not achieved using the acceleration time series time step.
+            not achieved using the acceleration time series time step. Only used if `interp='linear'`.
+        interp: str
+            How the motion is interpolated to a smaller time step for short periods:
+            'linear' (default) interpolates linearly to max(min period / 20, dt / min_dt_ratio);
+            'sinc' uses band-limited (FFT) interpolation to at least 32 steps per period
+            (see `eqsig.sdof.pseudo_response_spectra_sinc`), which keeps the content near the
+            Nyquist frequency of coarsely sampled records.
         """
         if self.verbose:
             print('Generating response spectra')
         if response_times is not None:
             self.response_times = response_times
+        if xi == -1:
+            xi = self._cached_xi
+        if interp == 'sinc':
+            self._s_d, self._s_v, self._s_a = dh.pseudo_response_spectra_sinc(self.values, self.dt,
+                                                                              self.response_times, xi)
+            self._cached_response_spectra = True
+            return
+        if interp != 'linear':
+            raise ValueError("interp must be 'linear' or 'sinc', got %r" % (interp,))
         if self.response_times[0] != 0:
             min_non_zero_period = self.response_times[0]
         else:
@@ -490,8 +505,6 @@ class AccSignal(Signal):
             values_interp = self.values
             dt_interp = self.dt
 
-        if xi == -1:
-            xi = self._cached_xi
         try:
             self._s_d, self._s_v, self._s_a = dh.pseudo_response_spectra(values_interp, dt_interp, self.response_times, xi)
         except MemoryError:
@@ -499,8 +512,8 @@ class AccSignal(Signal):
                               'set larger min_dt_ratio.' % (len(values_interp), len(self.response_times)))
         self._cached_response_spectra = True
 
-    def generate_response_spectrum(self, response_times=None, xi=-1, min_dt_ratio=4):
-        self.gen_response_spectrum(response_times=response_times, xi=xi, min_dt_ratio=min_dt_ratio)
+    def generate_response_spectrum(self, response_times=None, xi=-1, min_dt_ratio=4, interp='linear'):
+        self.gen_response_spectrum(response_times=response_times, xi=xi, min_dt_ratio=min_dt_ratio, interp=interp)
 
     @property
     def s_a(self):

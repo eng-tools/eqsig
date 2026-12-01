@@ -188,6 +188,73 @@ def pseudo_response_spectra(motion, dt, periods, xi):
     return sds, svs, sas
 
 
+def peak_displacements(motion, dt, periods, xi):
+    """
+    Computes the peak absolute displacement of linear SDOFs, starting at rest.
+
+    Same solution as ``nigam_and_jennings_response`` (exact for a motion that varies linearly
+    between time steps), written as a two-pole digital filter (first-order-hold discretisation)
+    and applied with ``scipy.signal.lfilter``. Only the peaks are kept, so it is fast and
+    needs little memory for long motions.
+
+    :param motion: array floats, acceleration
+    :param dt: float, the time step
+    :param periods: array floats, The period of SDOF oscillator (> 0)
+    :param xi: float, fraction of critical damping (e.g. 0.05)
+    :return: array floats, peak absolute displacement for each period
+    """
+    from scipy.signal import cont2discrete, lfilter
+    motion = np.asarray(motion, dtype=float)
+    periods = np.array(periods, dtype=float)
+    sds = np.zeros_like(periods)
+    for i, period in enumerate(periods):
+        w = 2 * np.pi / period
+        num, den, _ = cont2discrete(([1.0], [1.0, 2 * xi * w, w * w]), dt, method='foh')
+        disp = lfilter(np.atleast_1d(np.squeeze(num)), np.asarray(den), motion)
+        sds[i] = np.max(np.abs(disp))
+    return sds
+
+
+def pseudo_response_spectra_sinc(motion, dt, periods, xi, steps_per_period=32):
+    """
+    Computes the pseudo response spectra after band-limited (sinc) interpolation of the motion.
+
+    Periods with fewer than ``steps_per_period`` time steps per period are computed on the motion
+    sinc-interpolated to ``dt / factor``, with ``factor`` the smallest power of 2 that gives at
+    least ``steps_per_period`` steps. Periods with enough steps use the motion as is. The response
+    is then solved exactly between the points (Nigam and Jennings, 1968).
+
+    Compared with ``pseudo_response_spectra`` on a linearly interpolated motion, this keeps the
+    content of the record near its Nyquist frequency, so short-period values of coarsely sampled
+    records (e.g. dt = 0.02 s) are not underestimated.
+
+    :param motion: array floats, acceleration
+    :param dt: float, the time step
+    :param periods: array floats, The period of SDOF oscillator, a period of 0 returns the PGA
+    :param xi: float, fraction of critical damping (e.g. 0.05)
+    :param steps_per_period: int, the minimum number of time steps per period
+    :return: tuple floats, (spectral displacement, pseudo spectral velocity, pseudo spectral acceleration)
+    """
+    from eqsig.fns.time_step import sinc_interp_array
+    motion = np.asarray(motion, dtype=float)
+    periods = np.array(periods, dtype=float)
+    sds = np.zeros_like(periods)
+    w = np.zeros_like(periods)
+    nonzero = periods > 0
+    w[nonzero] = 2 * np.pi / periods[nonzero]
+    need = steps_per_period * dt / periods[nonzero]
+    factors = np.zeros(len(periods), dtype=int)
+    factors[nonzero] = 2 ** np.ceil(np.log2(np.maximum(need, 1.0))).astype(int)
+    for factor in np.unique(factors[nonzero]):
+        inds = np.where(factors == factor)[0]
+        fine = sinc_interp_array(motion, factor)
+        sds[inds] = peak_displacements(fine, dt / factor, periods[inds], xi)
+    svs = w * sds
+    sas = w ** 2 * sds
+    sas = np.where(nonzero, sas, absmax(motion))
+    return sds, svs, sas
+
+
 def response_series(motion, dt, periods, xi):
     """
     Computes the elastic response to the acceleration time series
