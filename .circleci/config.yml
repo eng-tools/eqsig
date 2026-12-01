@@ -1,4 +1,4 @@
-version: 2
+version: 2.1
 jobs:
   build:
     docker:
@@ -66,7 +66,6 @@ jobs:
             . venv/bin/activate
             twine upload dist/*
 workflows:
-  version: 2
   build_and_deploy:
     jobs:
       - build:
